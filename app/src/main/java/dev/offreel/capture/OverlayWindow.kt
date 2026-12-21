@@ -87,6 +87,8 @@ class OverlayWindow(
         lifecycleRegistry.currentState = Lifecycle.State.RESUMED
     }
 
+    val isFocusable get() = params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE == 0
+
     fun setFocusable(focusable: Boolean) {
         val r = root ?: return
         val flag = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE

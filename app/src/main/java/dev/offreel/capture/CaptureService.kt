@@ -123,6 +123,8 @@ class CaptureService : AccessibilityService() {
             applyInstagramVisible(true)
             return
         }
+        // A clipboard-sync app's window can't close until it gets the focus our sheet holds: let go of it.
+        if (top != null && top !in homePackages) capture?.yieldFocus()
         val confirmAfter = when {
             !inInstagram -> 0L
             top != null && top in homePackages -> 0L    // Home or Recents: the user left
@@ -143,7 +145,7 @@ class CaptureService : AccessibilityService() {
 
     private fun applyInstagramVisible(nowInInstagram: Boolean) {
         if (!nowInInstagram) capture?.leftInstagram("top: ${driver.topAppPackage()}")
-        if (nowInInstagram && !inInstagram && leftoverSheet) {
+        if (nowInInstagram && leftoverSheet && capture == null) {
             leftoverSheet = false
             scope.launch { driver.closeLeftoverSheet() }
         }
@@ -181,15 +183,16 @@ class CaptureService : AccessibilityService() {
 
     private fun startCapture(quickGroupId: Long?) {
         if (capture != null || starting) return
-        val target = driver.findTarget()
-        if (target == null) {
-            Log.i(TAG, "no reel or post found on screen:\n${driver.describeScreen()}")
-            Toast.makeText(this, "Open a reel or post first", Toast.LENGTH_SHORT).show()
-            return
-        }
         starting = true
         val tapAt = SystemClock.uptimeMillis()
         scope.launch {
+            val target = driver.locateTarget()
+            if (target == null) {
+                starting = false
+                Log.i(TAG, "no reel or post found on screen:\n${driver.describeScreen()}")
+                toast("Open a reel or post first")
+                return@launch
+            }
             // A still of the reel, taken before Instagram's share sheet opens, becomes the cover:
             // the user sees the reel (dimmed under our sheet), never a black screen or Instagram's sheet.
             val still = takeStill()
@@ -287,7 +290,9 @@ class CaptureService : AccessibilityService() {
                     CopyOutcome.Copied -> {
                         // Reading the clipboard needs focus; Instagram has finished copying, so taking it is safe now.
                         overlay.setFocusable(true)
+                        readingClipboard = true
                         val text = readClipboard()
+                        readingClipboard = false
                         Log.d(TAG, "clipboard read: ${if (text != null) "link found" else "nothing"}")
                         // Hand focus back at once: clipboard-watching apps (sync tools) open a window
                         // that waits for focus before it can close. Take it again once Instagram is back.
@@ -419,9 +424,21 @@ class CaptureService : AccessibilityService() {
             finish()
         }
 
+        /** Another app's window needs the focus to finish; take it back once Instagram is on top again. */
+        fun yieldFocus() {
+            if (finished || readingClipboard || !overlay.isFocusable) return
+            Log.d(TAG, "giving up focus for ${driver.topAppPackage()}")
+            overlay.setFocusable(false)
+            regainFocusSoon()
+        }
+
+        private var regaining: Job? = null
+        private var readingClipboard = false
+
         /** Focus is what routes Back and typing to the sheet. */
         private fun regainFocusSoon() {
-            scope.launch {
+            regaining?.cancel()
+            regaining = scope.launch {
                 val waited = withTimeoutOrNull(4_000) {
                     while (driver.topAppPackage() != InstagramDriver.IG) delay(50)
                 } != null

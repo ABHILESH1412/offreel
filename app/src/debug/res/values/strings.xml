@@ -1,0 +1,5 @@
+<!-- Development builds sit next to the released app; name them so they can be told apart. -->
+<resources>
+    <string name="app_name">offreel dev</string>
+    <string name="capture_service_label">offreel DEV save button</string>
+</resources>

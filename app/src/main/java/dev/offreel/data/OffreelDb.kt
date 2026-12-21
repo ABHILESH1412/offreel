@@ -127,6 +127,10 @@ interface OffreelDao {
         durationSec: Double?, width: Int?, height: Int?, sizeBytes: Long?,
     )
 
+    /** Reels saved with Instagram 458 before offreel stripped it: "name, Verified" -> "name". */
+    @Query("UPDATE reels SET author = substr(author, 1, instr(author, ',') - 1) WHERE author LIKE '%, Verified'")
+    suspend fun stripVerifiedFromAuthors()
+
     @Query("SELECT id FROM reels WHERE status = 'failed'")
     suspend fun failedIds(): List<Long>
 

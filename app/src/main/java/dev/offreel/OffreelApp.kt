@@ -20,6 +20,7 @@ class OffreelApp : Application() {
         super.onCreate()
         graph = AppGraph(this)
         graph.scope.launch { graph.repository.defaultGroupId() }   // make sure Default exists
+        graph.scope.launch { graph.db.dao().stripVerifiedFromAuthors() }
         graph.scope.launch { UpdateWorker.schedule(this@OffreelApp, graph.settings.current()) }
     }
 }
